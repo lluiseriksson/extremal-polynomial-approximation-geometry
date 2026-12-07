@@ -1,0 +1,45 @@
+name: Verify Extremal Polynomial Approximation Geometry
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install elan and Lean 4.36.0
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
+          echo "$HOME/.elan/bin" >> $GITHUB_PATH
+
+      - name: Build Lean 4.36.0 and audit all 26 axioms
+        working-directory: lean
+        run: |
+          lake build ExtremalPolynomialGeometry
+          lake env lean -DwarningAsError=true AuditAxioms.lean > axioms.log
+          cat axioms.log
+          COUNT=$(grep -c "depends on axioms:" axioms.log)
+          echo "AXIOM_COUNT=${COUNT}"
+          test "${COUNT}" -eq 26
+          if grep -E "sorryAx|Lean\.ofReduceBool|Lean\.trustCompiler" axioms.log; then
+            echo "FORBIDDEN AXIOM DETECTED"
+            exit 1
+          fi
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run zero-float AST audit and SymPy pytest suite
+        run: |
+          python -m pip install --upgrade pip
+          pip install sympy pytest
+          python scripts/verify_extremal_polynomial_geometry.py
+          pytest -v tests/test_extremal_polynomial_geometry.py

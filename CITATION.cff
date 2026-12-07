@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you cite this work, please cite it as below."
+authors:
+  - family-names: "Eriksson"
+    given-names: "Lluis"
+    affiliation: "Independent Researcher, Östersund, Sweden"
+title: "Exact Extremal Polynomial & Approximation Geometry: Chebyshev-Lobatto Markov Deficits, All-Order L^2 Nikolskii-Markov Laws, Tridiagonal-Inverse L^2 Markov Gram Matrices, Non-Asymptotic Schmidt-Markov Spectral Sandwiches, and Ultraspherical Turan Geometry"
+version: "1.0.0"
+date-released: "2026-12-07"
+license: "MIT"
+repository-code: "https://github.com/lluiseriksson/extremal-polynomial-approximation-geometry"
+keywords:
+  - Markov brothers inequality
+  - Duffin-Schaeffer inequality
+  - Nikolskii-Markov inequality
+  - Schmidt L2 Markov constant
+  - Chebyshev polynomials
+  - Legendre polynomials
+  - Gegenbauer polynomials
+  - Turan determinant
+  - Green matrix tridiagonal inverse
+  - Lean 4 formal verification
