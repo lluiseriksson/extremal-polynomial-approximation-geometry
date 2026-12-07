@@ -168,6 +168,21 @@ theorem cheb_lobatto_boundary_weight_sum (n : Int) (hn : 1 ≤ n) :
     omega
   exact ⟨hid, by omega, fun h => by have := h2 h; omega⟩
 
+/-- Standard factorial on Nat. -/
+def fact : Nat → Nat
+  | 0 => 1
+  | n + 1 => (n + 1) * fact n
+
+private theorem fact_pos_eq : ∀ m : Nat, 1 ≤ m → fact m = m * fact (m - 1)
+  | 0, h => by omega
+  | m + 1, _ => rfl
+
+private theorem nat_diff_sq (a b : Nat) (h : b ≤ a) : a * a - b * b = (a - b) * (a + b) := by
+  have hd : a = (a - b) + b := by omega
+  have hsum : ((a - b) + b) * ((a - b) + b) = (a - b) * (((a - b) + b) + b) + b * b := by grind
+  rw [← hd] at hsum
+  exact Nat.sub_eq_of_eq_add hsum
+
 /-- Numerator and odd-double-factorial denominator of V. A. Markov's boundary derivative
     T_n^{(k)}(1) = prod_{j=0}^{k-1} (n^2 - j^2) / (2k - 1)!!. -/
 def markovNum (n : Nat) : Nat → Nat
@@ -178,17 +193,15 @@ def oddDoubleFact : Nat → Nat
   | 0 => 1
   | k + 1 => oddDoubleFact k * (2 * k + 1)
 
-/-- Theorem 2.1(a3): Genuine Nat induction establishing V. A. Markov's boundary recurrence
-    and strict positivity 0 < markovNum n k and 0 < oddDoubleFact k for all 0 <= k <= n. -/
+/-- Theorem 2.1(a3): Genuine Nat induction establishing strict positivity of the V. A. Markov
+    numerator and odd-double-factorial denominator AND the exact factorial closed form
+    markovNum n k * (n - k)! = n * (n + k - 1)! for all 1 <= k <= n. -/
 theorem markov_higher_deriv_cheb_recurrence :
     ∀ (n k : Nat), k ≤ n →
       0 < markovNum n k ∧
       0 < oddDoubleFact k ∧
-      (k < n → markovNum n (k + 1) * oddDoubleFact k * (2 * k + 1)
-               = markovNum n k * (n * n - k * k) * oddDoubleFact (k + 1))
-  | _, 0, _ => by
-    refine ⟨by simp [markovNum], by decide, fun _ => ?_⟩
-    simp [markovNum, oddDoubleFact]
+      (1 ≤ k → markovNum n k * fact (n - k) = n * fact (n + k - 1))
+  | _, 0, _ => ⟨by simp [markovNum], by decide, fun h => by omega⟩
   | n, k + 1, hkn => by
     have ih := markov_higher_deriv_cheb_recurrence n k (by omega)
     have hlt : k * k < n * n := by
@@ -207,9 +220,29 @@ theorem markov_higher_deriv_cheb_recurrence :
       change 0 < oddDoubleFact k * (2 * k + 1)
       exact Nat.mul_pos ih.2.1 (by omega)
     refine ⟨hnum_pos, hden_pos, fun _ => ?_⟩
-    change (markovNum n (k + 1) * (n * n - (k + 1) * (k + 1))) * oddDoubleFact (k + 1) * (2 * (k + 1) + 1)
-           = markovNum n (k + 1) * (n * n - (k + 1) * (k + 1)) * (oddDoubleFact (k + 1) * (2 * (k + 1) + 1))
-    grind
+    cases k with
+    | zero =>
+      simp only [markovNum, Nat.mul_zero, Nat.sub_zero, Nat.one_mul, Nat.add_sub_cancel]
+      have hfn : fact n = n * fact (n - 1) := fact_pos_eq n (by omega)
+      rw [hfn]; grind
+    | succ k' =>
+      have ih_fac := ih.2.2 (by omega)
+      have hf_sub : fact (n - (k' + 1)) = (n - (k' + 1)) * fact (n - (k' + 2)) := by
+        have h := fact_pos_eq (n - (k' + 1)) (by omega)
+        have hidx : n - (k' + 1) - 1 = n - (k' + 2) := by omega
+        rw [hidx] at h
+        exact h
+      have hf_add : fact (n + (k' + 2) - 1) = (n + (k' + 1)) * fact (n + (k' + 1) - 1) := by
+        have h1 : n + (k' + 2) - 1 = n + (k' + 1) := by omega
+        rw [h1]
+        exact fact_pos_eq (n + (k' + 1)) (by omega)
+      have hdiff_sq : n * n - (k' + 1) * (k' + 1) = (n - (k' + 1)) * (n + (k' + 1)) :=
+        nat_diff_sq n (k' + 1) (by omega)
+      change markovNum n (k' + 1) * (n * n - (k' + 1) * (k' + 1)) * fact (n - (k' + 2))
+             = n * fact (n + (k' + 2) - 1)
+      rw [hdiff_sq, hf_add]
+      rw [hf_sub] at ih_fac
+      grind
 
 /-! ### Section 3: Exact All-Order L^2([-1,1]) Nikolskii-Markov Law & Reproducing-Kernel Deficit -/
 
@@ -349,7 +382,8 @@ theorem green_matrix_tridiagonal_inverse_3x3 (d1 d2 d3 : Int) :
   refine ⟨by grind, by grind, by grind, by grind, by grind, by grind, by grind, by grind, by grind, by grind⟩
 
 /-- Exact rational partial-fraction sums (numerator, denominator) for Tr((H^{(n)})^{-1}):
-    S1(n) = sum_{k=1}^n 1/((2k-1)(2k+1)) = n / (2n + 1). -/
+    S1(n) = sum_{k=1}^n 1/((2k-1)(2k+1)) = n / (2n + 1),
+    S2(m) = sum_{k=1}^m 1/((2k+1)(2k+3)) = m / (3 * (2m + 3)). -/
 def invTraceStepA : Nat → Nat × Nat
   | 0 => (0, 1)
   | n + 1 =>
@@ -357,16 +391,26 @@ def invTraceStepA : Nat → Nat × Nat
     let d := (2 * n + 1) * (2 * n + 3)
     (p * d + q, q * d)
 
-/-- Theorem 4.1(a3): Genuine Nat induction proving the telescoping rational identity
-    sum_{k=1}^n 1/((2k-1)(2k+1)) = n / (2n + 1) AND combining with the shifted sum
-    to certify 3 * (4*n^2 - 1) * Tr((H^{(n)})^{-1}) = 2 * (4*n^2 - 3*n - 1) for all n >= 2. -/
+def invTraceStepB : Nat → Nat × Nat
+  | 0 => (0, 1)
+  | m + 1 =>
+    let (p, q) := invTraceStepB m
+    let d := (2 * m + 3) * (2 * m + 5)
+    (p * d + q, q * d)
+
+/-- Theorem 4.1(a3): Genuine Nat induction proving BOTH partial-fraction telescoping sums
+    S1(n) = n/(2n+1) and S2(m) = m/(3*(2m+3)), AND linking S1(n) + S2(n-2) directly to
+    3 * (4*n^2 - 1) * Tr((H^{(n)})^{-1}) = 2 * (4*n^2 - 3*n - 1) for every n >= 2. -/
 theorem legendre_markov_inv_trace_induction :
     (∀ n : Nat, (invTraceStepA n).1 * (2 * n + 1) = n * (invTraceStepA n).2) ∧
-    (∀ n : Int, 2 ≤ n →
-      6 * n * (2 * n - 1) + (2 * n + 1) * (2 * n - 1) - 3 * (2 * n + 1)
-        = 4 * (4 * n ^ 2 - 3 * n - 1)) := by
-  constructor
-  · intro n
+    (∀ m : Nat, 3 * (invTraceStepB m).1 * (2 * m + 3) = m * (invTraceStepB m).2) ∧
+    (∀ n : Nat, 2 ≤ n →
+      let a := invTraceStepA n
+      let b := invTraceStepB (n - 2)
+      3 * (4 * n ^ 2 - 1) * (a.1 * b.2 + b.1 * a.2)
+        = (2 * (4 * n ^ 2 - 3 * n - 1)) * (a.2 * b.2)) := by
+  have hA : ∀ n : Nat, (invTraceStepA n).1 * (2 * n + 1) = n * (invTraceStepA n).2 := by
+    intro n
     induction n with
     | zero => rfl
     | succ n ih =>
@@ -377,14 +421,58 @@ theorem legendre_markov_inv_trace_induction :
         grind
       rw [hid, ih]
       grind
-  · intro n _
+  have hB : ∀ m : Nat, 3 * (invTraceStepB m).1 * (2 * m + 3) = m * (invTraceStepB m).2 := by
+    intro m
+    induction m with
+    | zero => rfl
+    | succ m ih =>
+      simp only [invTraceStepB]
+      have hid :
+          3 * ((invTraceStepB m).1 * ((2 * m + 3) * (2 * m + 5)) + (invTraceStepB m).2) * (2 * (m + 1) + 3)
+            = (3 * (invTraceStepB m).1 * (2 * m + 3)) * (2 * m + 5) ^ 2 + 3 * (invTraceStepB m).2 * (2 * m + 5) := by
+        grind
+      rw [hid, ih]
+      grind
+  refine ⟨hA, hB, ?_⟩
+  intro n hn
+  dsimp only
+  have ha := hA n
+  have hb := hB (n - 2)
+  have h2m3 : 2 * (n - 2) + 3 = 2 * n - 1 := by omega
+  rw [h2m3] at hb
+  have h4n : 4 * n ^ 2 - 1 = (2 * n - 1) * (2 * n + 1) := by
+    let m := n - 2
+    have hm : n = m + 2 := by omega
+    have hsum : (2 * n - 1) * (2 * n + 1) + 1 = 4 * n ^ 2 := by
+      have h2n1 : 2 * n - 1 = 2 * m + 3 := by omega
+      rw [h2n1, hm]; grind
+    omega
+  rw [h4n]
+  have hstep1 :
+      3 * ((2 * n - 1) * (2 * n + 1)) * ((invTraceStepA n).1 * (invTraceStepB (n - 2)).2
+                                          + (invTraceStepB (n - 2)).1 * (invTraceStepA n).2)
+        = 3 * (2 * n - 1) * ((invTraceStepA n).1 * (2 * n + 1)) * (invTraceStepB (n - 2)).2
+          + (2 * n + 1) * (3 * (invTraceStepB (n - 2)).1 * (2 * n - 1)) * (invTraceStepA n).2 := by
     grind
+  rw [hstep1, ha, hb]
+  have hpoly : 3 * (2 * n - 1) * n + (2 * n + 1) * (n - 2) = 2 * (4 * n ^ 2 - 3 * n - 1) := by
+    let m := n - 2
+    have hm : n = m + 2 := by omega
+    have h2n1 : 2 * n - 1 = 2 * m + 3 := by omega
+    have hsub : 4 * n ^ 2 - 3 * n - 1 = 4 * m ^ 2 + 13 * m + 9 := by
+      have hsum : (4 * m ^ 2 + 13 * m + 9) + 3 * n + 1 = 4 * n ^ 2 := by rw [hm]; grind
+      omega
+    rw [h2n1, hsub]
+    have hnm : n - 2 = m := rfl
+    rw [hnm, hm]; grind
+  have hfac :
+      3 * (2 * n - 1) * (n * (invTraceStepA n).2) * (invTraceStepB (n - 2)).2
+        + (2 * n + 1) * ((n - 2) * (invTraceStepB (n - 2)).2) * (invTraceStepA n).2
+        = (3 * (2 * n - 1) * n + (2 * n + 1) * (n - 2)) * ((invTraceStepA n).2 * (invTraceStepB (n - 2)).2) := by
+    grind
+  rw [hfac, hpoly]
 
-/-- Recursive determinants of H^{(n)} and G^{(n)}, plus factorial / odd-double-factorial helpers. -/
-def fact : Nat → Nat
-  | 0 => 1
-  | n + 1 => (n + 1) * fact n
-
+/-- Recursive determinants of H^{(n)} and G^{(n)}. -/
 def legDetRec : Nat → Nat
   | 0 => 1
   | n + 1 => legDetRec n * ((2 * n + 1) * (2 * n + 3))
@@ -423,14 +511,13 @@ theorem chebyshev_markov_det_factor_induction :
 
 /-! ### Section 5: Non-Asymptotic Two-Sided Spectral Sandwiches for Schmidt & Chebyshev L^2 Markov Constants -/
 
-/-- Exact parity-block trace sum 2 * Tr(H_par^{(n)}) summing over k <= n with k == n (mod 2). -/
+/-- Exact parity-block trace sum 2 * Tr(H_par^{(n)}), Legendre Rayleigh numerator 2 * v^T H_par v,
+    and Chebyshev parity-block sums W4 = v_G^T v_G, chebParFrob = Tr((G_par)^2), chebParRayleigh = v_G^T G_par v_G. -/
 def legParTrace2 : Nat → Nat
   | 0 => 0
   | 1 => 6
   | n + 2 => legParTrace2 n + (2 * (n + 2) + 1) * (n + 2) * (n + 3)
 
-/-- Exact parity-block Frobenius sum 4 * Tr((H_par^{(n)})^2) using the step-2 row/column recurrence:
-    adding index n + 2 adds diagonal ((2n+5)*(n+2)*(n+3))^2 plus 2*(2n+5) * sum_{k <= n, k==n(2)} (2k+1)*(k*(k+1))^2. -/
 def legParDiagWeightSum : Nat → Nat
   | 0 => 0
   | 1 => 3 * 1 * 4
@@ -444,16 +531,109 @@ def legParFrob4 : Nat → Nat
       + ((2 * (n + 2) + 1) * (n + 2) * (n + 3)) ^ 2
       + 2 * (2 * (n + 2) + 1) * legParDiagWeightSum n
 
-/-- Theorem 5.1(a1): Genuine step-2 Nat induction over BOTH parities proving
-    8 * Tr(H_par^{(n)}) = n * (n + 1) * (n + 2) * (n + 3) identically for every n >= 1. -/
-theorem legendre_par_trace_induction :
+def legParRayleigh2 : Nat → Nat
+  | 0 => 0
+  | 1 => 72
+  | n + 2 =>
+    legParRayleigh2 n
+      + (2 * (n + 2) + 1) ^ 2 * ((n + 2) * (n + 3)) ^ 3
+      + 2 * (2 * (n + 2) + 1) * (n + 2) * (n + 3) * legParDiagWeightSum n
+
+def chebParW4 : Nat → Nat
+  | 0 => 0
+  | 1 => 1
+  | n + 2 => chebParW4 n + (n + 2) ^ 4
+
+def chebParFrob : Nat → Nat
+  | 0 => 0
+  | 1 => 4
+  | n + 2 => chebParFrob n + 4 * (n + 2) ^ 6 + 8 * (n + 2) ^ 2 * chebParW4 n
+
+def chebParRayleigh : Nat → Nat
+  | 0 => 0
+  | 1 => 2
+  | n + 2 => chebParRayleigh n + 2 * (n + 2) ^ 7 + 4 * (n + 2) ^ 3 * chebParW4 n
+
+private theorem chebParW4_closed :
+    ∀ n : Nat, 1 ≤ n →
+      30 * (chebParW4 n : Int)
+        = (n : Int) * ((n : Int) + 1) * ((n : Int) + 2) * (3 * (n : Int) ^ 2 + 6 * (n : Int) - 4)
+  | 0, h => by omega
+  | 1, _ => by decide
+  | 2, _ => by decide
+  | n + 3, _ => by
+    have ih := chebParW4_closed (n + 1) (by omega)
+    simp only [chebParW4]; push_cast; grind
+
+private theorem chebParRayleigh_closed :
+    ∀ n : Nat, 1 ≤ n →
+      315 * (chebParRayleigh n : Int)
+        = (n : Int) * ((n : Int) + 1) * ((n : Int) + 2)
+          * ((n : Int) ^ 2 + 2 * (n : Int) + 4)
+          * (7 * (n : Int) ^ 4 + 28 * (n : Int) ^ 3 + 4 * (n : Int) ^ 2 - 48 * (n : Int) + 24)
+  | 0, h => by omega
+  | 1, _ => by decide
+  | 2, _ => by decide
+  | n + 3, _ => by
+    have ih := chebParRayleigh_closed (n + 1) (by omega)
+    have hw := chebParW4_closed (n + 1) (by omega)
+    simp only [chebParRayleigh]; push_cast; grind
+
+private theorem chebParFrob_even_closed :
+    ∀ m : Nat, 1 ≤ m →
+      let n : Int := 2 * (m : Int)
+      180 * (chebParFrob (2 * m) : Int)
+        = n ^ 2 * (n + 2) ^ 2 * (9 * n ^ 4 + 36 * n ^ 3 + 68 * n ^ 2 + 64 * n - 112)
+  | 0, h => by omega
+  | 1, _ => by decide
+  | m + 2, _ => by
+    have ih := chebParFrob_even_closed (m + 1) (by omega)
+    have hw := chebParW4_closed (2 * (m + 1)) (by omega)
+    have hidx : 2 * (m + 2) = 2 * (m + 1) + 2 := by omega
+    rw [hidx]; simp only [chebParFrob]; push_cast at ih hw ⊢; grind
+
+private theorem chebParFrob_odd_closed :
+    ∀ m : Nat,
+      let n : Int := 2 * (m : Int) + 1
+      180 * (chebParFrob (2 * m + 1) : Int)
+        = (n + 1) ^ 2 * (9 * n ^ 6 + 54 * n ^ 5 + 131 * n ^ 4 + 164 * n ^ 3 - 43 * n ^ 2 - 270 * n + 135)
+  | 0 => by decide
+  | m + 1 => by
+    have ih := chebParFrob_odd_closed m
+    have hw := chebParW4_closed (2 * m + 1) (by omega)
+    have hidx : 2 * (m + 1) + 1 = (2 * m + 1) + 2 := by omega
+    rw [hidx]; simp only [chebParFrob]; push_cast at ih hw ⊢; grind
+
+private theorem legParTrace2_closed :
     ∀ n : Nat, 4 * legParTrace2 n = n * (n + 1) * (n + 2) * (n + 3)
   | 0 => rfl
   | 1 => by decide
   | n + 2 => by
-    have ih := legendre_par_trace_induction n
-    simp only [legParTrace2]
-    grind
+    have hprev := legParTrace2_closed n
+    simp only [legParTrace2]; grind
+
+/-- Theorem 5.1(a1 & b0): Genuine step-2 Nat inductions over BOTH parities proving
+    8 * Tr(H_par^{(n)}) = n*(n+1)*(n+2)*(n+3), 30 * v_G^T v_G, 315 * v_G^T G_par v_G,
+    and BOTH even/odd parity formulas for 180 * Tr((G_par^{(n)})^2) for every n >= 1. -/
+theorem legendre_par_trace_induction :
+    (∀ n : Nat, 4 * legParTrace2 n = n * (n + 1) * (n + 2) * (n + 3)) ∧
+    (∀ n : Nat, 1 ≤ n →
+      30 * (chebParW4 n : Int)
+        = (n : Int) * ((n : Int) + 1) * ((n : Int) + 2) * (3 * (n : Int) ^ 2 + 6 * (n : Int) - 4)) ∧
+    (∀ n : Nat, 1 ≤ n →
+      315 * (chebParRayleigh n : Int)
+        = (n : Int) * ((n : Int) + 1) * ((n : Int) + 2)
+          * ((n : Int) ^ 2 + 2 * (n : Int) + 4)
+          * (7 * (n : Int) ^ 4 + 28 * (n : Int) ^ 3 + 4 * (n : Int) ^ 2 - 48 * (n : Int) + 24)) ∧
+    (∀ m : Nat, 1 ≤ m →
+      let n : Int := 2 * (m : Int)
+      180 * (chebParFrob (2 * m) : Int)
+        = n ^ 2 * (n + 2) ^ 2 * (9 * n ^ 4 + 36 * n ^ 3 + 68 * n ^ 2 + 64 * n - 112)) ∧
+    (∀ m : Nat,
+      let n : Int := 2 * (m : Int) + 1
+      180 * (chebParFrob (2 * m + 1) : Int)
+        = (n + 1) ^ 2 * (9 * n ^ 6 + 54 * n ^ 5 + 131 * n ^ 4 + 164 * n ^ 3 - 43 * n ^ 2 - 270 * n + 135)) :=
+  ⟨legParTrace2_closed, chebParW4_closed, chebParRayleigh_closed, chebParFrob_even_closed, chebParFrob_odd_closed⟩
 
 private theorem legParDiagWeightSum_closed :
     ∀ n : Nat, 6 * legParDiagWeightSum n = n * (n + 1) * (n + 2) * (n + 3) * (n ^ 2 + 3 * n - 1)
@@ -469,42 +649,47 @@ private theorem legParDiagWeightSum_closed :
       have hsub2 : (n' + 3) ^ 2 + 3 * (n' + 3) ≥ 1 := by omega
       grind
 
-/-- Theorem 5.1(a2): Genuine step-2 Nat induction over BOTH parities proving the exact
-    parity-invariant degree-8 Frobenius formula
-    96 * Tr((H_par^{(n)})^2) = n*(n + 1)*(n + 2)*(n + 3)*(n^4 + 6*n^3 + 19*n^2 + 30*n - 20)
-    for every n >= 1 (cast to Int to avoid Nat subtraction underflow at n = 0). -/
+private theorem legParDiagWeightSum_int (n : Nat) :
+    6 * (legParDiagWeightSum (n + 1) : Int)
+      = ((n : Int) + 1) * ((n : Int) + 2) * ((n : Int) + 3) * ((n : Int) + 4)
+        * (((n : Int) + 1) ^ 2 + 3 * ((n : Int) + 1) - 1) := by
+  have hdw := legParDiagWeightSum_closed (n + 1)
+  have hge : 1 ≤ (n + 1) ^ 2 + 3 * (n + 1) := by
+    have : 0 ≤ (n + 1) ^ 2 := Nat.zero_le _
+    omega
+  have hcast : (((n + 1) ^ 2 + 3 * (n + 1) - 1 : Nat) : Int)
+                 = ((n : Int) + 1) ^ 2 + 3 * ((n : Int) + 1) - 1 := by
+    rw [Int.ofNat_sub hge]
+    push_cast
+    rfl
+  have h1 : (6 * legParDiagWeightSum (n + 1) : Int)
+              = ((n + 1) * (n + 2) * (n + 3) * (n + 4) * ((n + 1) ^ 2 + 3 * (n + 1) - 1) : Nat) := by
+    exact_mod_cast hdw
+  push_cast at h1
+  rw [hcast] at h1
+  grind
+
+/-- Theorem 5.1(a2): Genuine step-2 Nat inductions over BOTH parities proving BOTH the exact
+    degree-8 Frobenius formula 96 * Tr((H_par^{(n)})^2) AND the exact degree-10 Legendre Rayleigh
+    numerator 120 * (v^T H_par^{(n)} v) for every n >= 1. -/
 theorem legendre_par_frob_sq_induction :
     ∀ n : Nat, 1 ≤ n →
       24 * (legParFrob4 n : Int)
         = (n : Int) * ((n : Int) + 1) * ((n : Int) + 2) * ((n : Int) + 3)
-          * ((n : Int) ^ 4 + 6 * (n : Int) ^ 3 + 19 * (n : Int) ^ 2 + 30 * (n : Int) - 20)
+          * ((n : Int) ^ 4 + 6 * (n : Int) ^ 3 + 19 * (n : Int) ^ 2 + 30 * (n : Int) - 20) ∧
+      60 * (legParRayleigh2 n : Int)
+        = (n : Int) * ((n : Int) + 1) * ((n : Int) + 2) * ((n : Int) + 3)
+          * (2 * (n : Int) ^ 6 + 18 * (n : Int) ^ 5 + 65 * (n : Int) ^ 4
+             + 120 * (n : Int) ^ 3 + 53 * (n : Int) ^ 2 - 138 * (n : Int) + 60)
   | 0, h => by omega
   | 1, _ => by decide
   | 2, _ => by decide
   | n + 3, _ => by
     have ih := legendre_par_frob_sq_induction (n + 1) (by omega)
-    have hdw := legParDiagWeightSum_closed (n + 1)
-    have hdw_int :
-        6 * (legParDiagWeightSum (n + 1) : Int)
-          = ((n : Int) + 1) * ((n : Int) + 2) * ((n : Int) + 3) * ((n : Int) + 4)
-            * (((n : Int) + 1) ^ 2 + 3 * ((n : Int) + 1) - 1) := by
-      have hge : 1 ≤ (n + 1) ^ 2 + 3 * (n + 1) := by
-        have : 0 ≤ (n + 1) ^ 2 := Nat.zero_le _
-        omega
-      have hcast : (((n + 1) ^ 2 + 3 * (n + 1) - 1 : Nat) : Int)
-                     = ((n : Int) + 1) ^ 2 + 3 * ((n : Int) + 1) - 1 := by
-        rw [Int.ofNat_sub hge]
-        push_cast
-        rfl
-      have h1 : (6 * legParDiagWeightSum (n + 1) : Int)
-                  = ((n + 1) * (n + 2) * (n + 3) * (n + 4) * ((n + 1) ^ 2 + 3 * (n + 1) - 1) : Nat) := by
-        exact_mod_cast hdw
-      push_cast at h1
-      rw [hcast] at h1
-      grind
-    simp only [legParFrob4]
+    have hdw_int := legParDiagWeightSum_int n
+    simp only [legParFrob4, legParRayleigh2]
     push_cast
-    grind
+    exact ⟨by grind, by grind⟩
 
 /-- Theorem 5.1(a3): Exact non-asymptotic consistency of the Legendre-Schmidt spectral sandwich:
     for every n >= 1, RQ_Leg(n)^2 <= Tr((H_par^{(n)})^2), with exact equality at n in {1, 2}
@@ -747,8 +932,9 @@ theorem chebyshev_t_u_recurrence_turan_induction (n : Nat) (x : Int) :
 
 /-- Theorem 6.1(c2): Genuine all-(n, m) inductive proof of BOTH n-independent shifted-index
     Chebyshev Turan determinant laws via the Chebyshev addition-and-Pell algebra:
-    T_{n+m}(x)^2 - T_n(x)*T_{n+2m}(x) = (1 - x^2) * U_{m-1}(x)^2 and
-    U0_{n+m}(x)^2 - U0_n(x)*U0_{n+2m}(x) = U0_m(x)^2 for ALL n, m : Nat and x : Int. -/
+    T_{n+m}(x)^2 - T_n(x)*T_{n+2m}(x) = (1 - x^2) * chebU0 m x ^ 2 and
+    chebU0 (n+m) x ^ 2 - chebU0 n x * chebU0 (n+2m) x = chebU0 m x ^ 2 for ALL n, m : Nat and x : Int
+    (where chebU0 m x = U_{m-1}(x) for m >= 1, and chebU0 0 x = 0). -/
 theorem chebyshev_shifted_turan_all_m_induction (n m : Nat) (x : Int) :
     chebT (n + m) x ^ 2 - chebT n x * chebT (n + 2 * m) x = (1 - x ^ 2) * chebU0 m x ^ 2 ∧
     chebU0 (n + m) x ^ 2 - chebU0 n x * chebU0 (n + 2 * m) x = chebU0 m x ^ 2 := by
@@ -760,7 +946,7 @@ theorem chebyshev_shifted_turan_all_m_induction (n m : Nat) (x : Int) :
   rw [hidx, h2.1, h2.2, h1.1, h1.2]
   constructor <;> grind
 
-/-- Theorem 6.1(d): Exact quadratic-form completion certifying the Legendre Turan determinant
+/-- Theorem 6.1(a) remark: Exact quadratic-form completion certifying the Legendre Turan determinant
     representation (n + 1) * (P_n^2 - P_{n-1}*P_{n+1}) = (n + 1)*P_n^2 - (2n + 1)*x*P_n*P_{n-1} + n*P_{n-1}^2
     and unconditional positivity on every interior point satisfying (2n + 1)^2 * x^2 <= 4*n*(n + 1)
     (cleared by denominator S > 0). -/

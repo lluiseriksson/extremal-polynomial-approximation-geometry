@@ -5,7 +5,7 @@ authors:
     given-names: "Lluis"
     affiliation: "Independent Researcher, Östersund, Sweden"
 title: "Exact Extremal Polynomial & Approximation Geometry: Chebyshev-Lobatto Markov Deficits, All-Order L^2 Nikolskii-Markov Laws, Tridiagonal-Inverse L^2 Markov Gram Matrices, Non-Asymptotic Schmidt-Markov Spectral Sandwiches, and Ultraspherical Turan Geometry"
-version: "1.0.0"
+version: "1.0.1"
 date-released: "2026-12-07"
 license: "MIT"
 repository-code: "https://github.com/lluiseriksson/extremal-polynomial-approximation-geometry"

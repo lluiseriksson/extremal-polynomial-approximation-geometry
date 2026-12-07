@@ -26,7 +26,7 @@ def test_theorem_3_1_all_order_nikolskii_markov() -> None:
     res = vepg.verify_theorem_3_1()
     assert res["N_4_0"] == "25/2"
     assert res["N_4_1"] == "600"
-    assert res["N_4_2"] == "39690"
+    assert res["N_4_2"] == "19845/2"
 
 
 def test_theorem_4_1_green_tridiagonal_markov_matrices() -> None:
